@@ -1,65 +1,47 @@
 # PixelPilot
 
-**An open-source website design and accessibility analyzer.**
+A thoughtful first-pass website design and accessibility analyzer.
 
-PixelPilot helps designers, developers, and product teams understand how a website looks and where its user experience can improve. The project is being built around practical, explainable audits—not vague scores.
+## Current status
+The first application scaffold is in place. The analyzer fetches a public HTML page and checks a small set of common signals. It is an early prototype, not a full WCAG audit or a visual design evaluator.
 
-> **Project status:** Early development. The repository currently contains the project brief; analysis features are planned and not yet implemented.
+## Features
+- URL-based audit of public HTML pages
+- Document title and language checks
+- Viewport and meta description checks
+- Basic heading and landmark checks
+- Image alternative text checks
+- Heuristic button, link, and form-control name checks
+- Prioritised findings with recommendations
+- Responsive dashboard interface
 
-## What PixelPilot aims to do
+## Run locally
+Requirements: Node.js 20.9 or newer.
 
-- **Visual design review** — surface potential issues with spacing, alignment, typography, and visual hierarchy.
-- **Accessibility checks** — identify common contrast, semantic, and navigation problems.
-- **Responsive review** — help compare layouts across viewport sizes.
-- **Actionable recommendations** — explain why an issue matters and suggest a concrete improvement.
-- **Shareable reports** — produce clear reports that teams can discuss and track.
+```bash
+npm install
+npm run dev
+```
 
-## Who is it for?
+Open http://localhost:3000.
 
-- Designers reviewing visual consistency and usability.
-- Frontend developers checking interfaces before release.
-- Agencies preparing website audits for clients.
-- Founders and product teams improving their websites.
+## Notes and limitations
+- The analyzer checks the HTML returned by the website. It does not execute client-side JavaScript.
+- Checks are heuristic and can produce false positives or miss issues.
+- The score is a prioritisation aid, not a standards certification.
+- Only public HTTP and HTTPS pages are supported. Some sites block automated requests.
+- Do not use the result as a substitute for keyboard, screen-reader, responsive, or manual accessibility testing.
 
-## Product principles
-
-1. **Useful over flashy:** prioritize findings people can act on.
-2. **Explain the evidence:** show what was detected and why it matters.
-3. **Respect privacy:** make data collection explicit and avoid retaining submitted pages unnecessarily.
-4. **Accessible by default:** the PixelPilot interface and reports should themselves be accessible.
-5. **Human judgment stays central:** automated findings are suggestions, not a substitute for user research or expert review.
-
-## Planned workflow
-
-1. Enter a public website URL or upload a screenshot.
-2. Choose the checks to run.
-3. Review findings grouped by severity and category.
-4. Inspect evidence and recommended fixes.
-5. Export or share the audit report.
-
-## Development roadmap
-
-- [ ] Define the first audit categories and finding format.
-- [ ] Build the core analysis pipeline.
-- [ ] Add screenshot and URL-based review workflows.
-- [ ] Implement accessibility checks with references to relevant standards.
-- [ ] Build the results dashboard and report export.
-- [ ] Add example fixtures, automated tests, and CI.
-- [ ] Publish contribution guidelines and a public demo.
-
-Roadmap items may change as the project develops. Contributions and feedback are welcome.
+## Roadmap
+- [x] Initial dashboard and URL audit flow
+- [x] First-pass HTML accessibility and structure checks
+- [ ] Screenshot-based visual review
+- [ ] Responsive breakpoint review
+- [ ] Exportable audit reports
+- [ ] Automated test coverage and CI
 
 ## Contributing
-
-PixelPilot is intended to be a community-driven project. Before opening a pull request:
-
-1. Check existing issues to avoid duplicating work.
-2. For substantial changes, open an issue to discuss the approach.
-3. Include tests or reproducible examples where appropriate.
-4. Keep recommendations evidence-based and clearly distinguish automated checks from heuristic suggestions.
-
-Contribution instructions will be expanded as the codebase takes shape.
+Issues and pull requests are welcome. For substantial changes, open an issue first to discuss the approach.
 
 ## License
-
-PixelPilot is released under the [MIT License](LICENSE).
+MIT — see [LICENSE](LICENSE).
