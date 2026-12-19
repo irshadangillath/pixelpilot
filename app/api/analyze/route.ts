@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { fetchPublicHtml } from "../../../../lib/public-network.mjs";
+import { fetchPublicHtml } from "../../../lib/public-network.mjs";
 
 export const runtime = "nodejs";
 export const maxDuration = 15;
