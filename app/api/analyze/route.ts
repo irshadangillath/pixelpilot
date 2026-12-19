@@ -17,6 +17,8 @@ export async function POST(request:NextRequest) {
     let target:URL;
     try{target=new URL(input.url);}catch{return NextResponse.json({error:"That URL doesn't look right. Include https:// or http://."},{status:400});}
     if(!["http:","https:"].includes(target.protocol)||target.username||target.password) return NextResponse.json({error:"Only public HTTP and HTTPS websites can be checked."},{status:400});
+    const allowedPort = target.protocol === "https:" ? "443" : "80";
+    if (target.port && target.port !== allowedPort) return NextResponse.json({error:"For safety, only standard HTTP and HTTPS ports can be checked."},{status:400});
 
     let page: Awaited<ReturnType<typeof fetchPublicHtml>>;
     try {
