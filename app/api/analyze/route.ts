@@ -1,42 +1,42 @@
 import { NextRequest, NextResponse } from "next/server";
-import { lookup } from "node:dns/promises";
-import { isIP } from "node:net";
+import { fetchPublicHtml } from "../../../../lib/public-network.mjs";
 
 export const runtime = "nodejs";
 export const maxDuration = 15;
 type Finding = { category:string; severity:"high"|"medium"|"low"|"good"; title:string; detail:string; recommendation:string };
 
-function isPrivateAddress(address:string) {
-  if (isIP(address)===4) {
-    const p=address.split(".").map(Number);
-    return p[0]===10 || p[0]===127 || p[0]===0 || (p[0]===169&&p[1]===254) || (p[0]===172&&p[1]>=16&&p[1]<=31) || (p[0]===192&&p[1]===168) || p[0]>=224;
-  }
-  const value=address.toLowerCase();
-  return value==="::1" || value==="::" || value.startsWith("fc") || value.startsWith("fd") || value.startsWith("fe80:") || value.startsWith("::ffff:127.");
-}
 function has(html:string,pattern:RegExp){return pattern.test(html);}
 
 export async function POST(request:NextRequest) {
   try {
-    const body=await request.json();
-    if(typeof body.url!=="string"||body.url.length>2048) return NextResponse.json({error:"Please enter a valid website URL."},{status:400});
+    let body: unknown;
+    try { body = await request.json(); }
+    catch { return NextResponse.json({error:"Please send a valid JSON request."},{status:400}); }
+    const input = body as { url?: unknown };
+    if(typeof input.url!=="string"||input.url.length>2048) return NextResponse.json({error:"Please enter a valid website URL."},{status:400});
     let target:URL;
-    try{target=new URL(body.url);}catch{return NextResponse.json({error:"That URL doesn't look right. Include https:// or http://."},{status:400});}
+    try{target=new URL(input.url);}catch{return NextResponse.json({error:"That URL doesn't look right. Include https:// or http://."},{status:400});}
     if(!["http:","https:"].includes(target.protocol)||target.username||target.password) return NextResponse.json({error:"Only public HTTP and HTTPS websites can be checked."},{status:400});
-    const host=target.hostname.toLowerCase();
-    if(host==="localhost"||host.endsWith(".localhost")||host.endsWith(".local")||host.endsWith(".internal")) return NextResponse.json({error:"Private or local network addresses cannot be analysed."},{status:400});
-    try{
-      const addresses=isIP(host)?[{address:host}]:await lookup(host,{all:true});
-      if(!addresses.length||addresses.some(entry=>isPrivateAddress(entry.address))) return NextResponse.json({error:"This address does not appear to be a public website."},{status:400});
-    }catch{return NextResponse.json({error:"We couldn't find that website. Check the URL and try again."},{status:400});}
-    const controller=new AbortController();
-    const timeout=setTimeout(()=>controller.abort(),10000);
-    let response:Response;
-    try{response=await fetch(target.toString(),{method:"GET",redirect:"error",signal:controller.signal,headers:{"User-Agent":"PixelPilotBot/0.1 (+https://github.com/irshadangillath/pixelpilot)"}});}
-    finally{clearTimeout(timeout);}
-    if(!response.ok) return NextResponse.json({error:"The website responded with HTTP "+response.status+". It may block automated requests."},{status:422});
-    if(!(response.headers.get("content-type")||"").includes("text/html")) return NextResponse.json({error:"That URL did not return an HTML page. Try a page on the website instead."},{status:422});
-    const html=(await response.text()).slice(0,2000000);
+
+    let page: Awaited<ReturnType<typeof fetchPublicHtml>>;
+    try {
+      page = await fetchPublicHtml(target, { maxBytes: 1_000_000, timeoutMs: 10_000 });
+    } catch (error) {
+      const code = error instanceof Error ? error.message : "";
+      if (code === "PIXELPILOT_PRIVATE_HOST" || code === "PIXELPILOT_PRIVATE_ADDRESS") {
+        return NextResponse.json({error:"Private or local network addresses cannot be analysed."},{status:400});
+      }
+      if (code === "PIXELPILOT_TOO_LARGE") {
+        return NextResponse.json({error:"That page is larger than the 1 MB analysis limit."},{status:413});
+      }
+      if (code === "PIXELPILOT_TIMEOUT") {
+        return NextResponse.json({error:"The website took too long to respond. Try again in a moment."},{status:504});
+      }
+      return NextResponse.json({error:"We couldn't reach that website. Check the URL and try again."},{status:422});
+    }
+    if(page.status<200||page.status>=300) return NextResponse.json({error:"The website responded with HTTP "+page.status+". It may block automated requests."},{status:422});
+    if(!page.contentType.toLowerCase().includes("text/html")) return NextResponse.json({error:"That URL did not return an HTML page. Try a page on the website instead."},{status:422});
+    const html=page.body;
     const findings:Finding[]=[];
     const title=html.match(/<title[^>]*>([\s\S]*?)<\/title>/i)?.[1]?.replace(/<[^>]+>/g,"").trim()||"";
     const lang=html.match(/<html[^>]*\blang\s*=\s*["']?([^"' >]+)/i)?.[1]||"";
@@ -45,19 +45,19 @@ export async function POST(request:NextRequest) {
     const missingAlt=images.filter(a=>!/\balt\s*=/i.test(a));
     const emptyAlt=images.filter(a=>/\balt\s*=\s*["']\s*["']/i.test(a));
     const buttons=[...html.matchAll(/<button\b([^>]*)>([\s\S]*?)<\/button>/gi)];
-    const unnamedButtons=buttons.filter(m=>!/\baria-label\s*=/.test(m[1])&&!m[2].replace(/<[^>]+>/g,"").trim());
+    const unnamedButtons=buttons.filter(m=>!/\baria-label\s*=/i.test(m[1])&&!m[2].replace(/<[^>]+>/g,"").trim());
     const links=[...html.matchAll(/<a\b([^>]*)>([\s\S]*?)<\/a>/gi)];
-    const unnamedLinks=links.filter(m=>!/\baria-label\s*=/.test(m[1])&&!m[2].replace(/<[^>]+>/g,"").trim()&&!/<img[^>]+alt\s*=\s*["'][^"']+["']/i.test(m[2]));
+    const unnamedLinks=links.filter(m=>!/\baria-label\s*=/i.test(m[1])&&!m[2].replace(/<[^>]+>/g,"").trim()&&!/<img[^>]+alt\s*=\s*["'][^"']+["']/i.test(m[2]));
     const h1Count=(html.match(/<h1\b/gi)||[]).length;
     const viewport=has(html,/<meta[^>]+name\s*=\s*["']viewport["']/i);
     const hasMain=has(html,/<main\b/i);
     const hasLandmark=has(html,/<header\b|<nav\b|<footer\b/i);
     const controls=[...html.matchAll(/<(input|select|textarea)\b([^>]*)>/gi)];
     const unlabeled=controls.filter(m=>{
-      const attrs=m[2]; if(/type\s*=\s*["']hidden/i.test(attrs)||/aria-label\s*=|aria-labelledby\s*=/i.test(attrs)) return false;
+      const attrs=m[2]; if(/\btype\s*=\s*["']hidden/i.test(attrs)||/\baria-label\s*=|\baria-labelledby\s*=/i.test(attrs)) return false;
       const id=attrs.match(/\bid\s*=\s*["']([^"']+)/i)?.[1];
       if(!id)return true;
-      const escaped=id.replace(/[.*+?^${}()|[\]\\]/g,"\\$&");
+      const escaped=id.replace(/[.*+?^\u0024{}()|[\]\\]/g,"\\$&");
       return !new RegExp("<label[^>]+for\\s*=\\s*['\"]"+escaped+"['\"]","i").test(html);
     });
     findings.push(title?{category:"CONTENT",severity:"good",title:"Page title is present",detail:"The page has a document title: “"+title.slice(0,90)+"”.",recommendation:"Keep it unique and descriptive for each important page."}:{category:"CONTENT",severity:"high",title:"Page title is missing",detail:"Search results and browser tabs may not communicate what this page is about.",recommendation:"Add a concise, unique title inside the document head."});
@@ -73,9 +73,8 @@ export async function POST(request:NextRequest) {
     findings.push(hasMain&&hasLandmark?{category:"STRUCTURE",severity:"good",title:"Semantic page landmarks detected",detail:"The page includes main content and at least one other landmark element.",recommendation:"Use landmarks consistently to make navigation predictable."}:{category:"STRUCTURE",severity:"medium",title:"Page landmarks could be clearer",detail:"A main element or common page landmark was not detected in the returned HTML.",recommendation:"Use semantic header, nav, main and footer elements where appropriate."});
     const weights={high:12,medium:6,low:3,good:0};
     const score=Math.max(0,Math.min(100,100-findings.reduce((sum,item)=>sum+weights[item.severity],0)));
-    return NextResponse.json({url:target.toString(),title:title||target.hostname,status:response.status,score,findings,checkedAt:new Date().toISOString()});
-  }catch(error){
-    const message=error instanceof Error&&error.name==="AbortError"?"The website took too long to respond. Try again in a moment.":"We couldn't complete the audit. The website may block automated requests.";
-    return NextResponse.json({error:message},{status:500});
+    return NextResponse.json({url:target.toString(),title:title||target.hostname,status:page.status,score,findings,checkedAt:new Date().toISOString()});
+  }catch{
+    return NextResponse.json({error:"We couldn't complete the audit. Please try again."},{status:500});
   }
 }
